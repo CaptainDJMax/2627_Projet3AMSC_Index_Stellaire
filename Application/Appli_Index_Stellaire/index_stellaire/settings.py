@@ -13,7 +13,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 import sys
 from pathlib import Path
 
-from .config_locale import cle_secrete, hotes_autorises, lire_config
+from .config_locale import cle_secrete, hotes_autorises, lire_config, origines_https
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -157,6 +157,21 @@ SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_HTTPONLY = False  # le JavaScript de la carte lit le cookie csrftoken (en-tête X-CSRFToken)
 # HTTPS (cookies « Secure », redirection, HSTS) : Partie 14.2, selon l'endroit où tourne le serveur.
+
+# --- Partie 14.2 : HTTPS par Caddy (Raspberry Pi), clé « https » de config_locale.json ---------
+# Caddy chiffre la connexion et transmet la requête à Waitress en HTTP, avec l'en-tête
+# X-Forwarded-Proto. Sans ces deux réglages, Django refuse les envois (CSRF) venant de la page
+# en https (constaté le 4 décembre 2026 : « Position refusée par le serveur »).
+# Pas de cookies « Secure » : l'ESP32 et le PC continuent d'utiliser http://...:8000.
+HTTPS_PAR_PROXY = bool(CONFIG_LOCALE.get("https")) and not EN_TEST
+if HTTPS_PAR_PROXY:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    CSRF_TRUSTED_ORIGINS = origines_https(CONFIG_LOCALE)
+
+# --- Mise à l'heure du Pi par le téléphone, clé « regler_horloge » de config_locale.json -------
+# Le Pi n'a pas d'horloge qui tient quand il est éteint ; hors ligne, le téléphone donne l'heure.
+REGLER_HORLOGE = bool(CONFIG_LOCALE.get("regler_horloge")) and not EN_TEST
+SCRIPT_HEURE = "/usr/local/sbin/index-stellaire-heure"  # installé par deploiement/installer_heure.sh
 
 # --- Partie 14 : journal des erreurs -------------------------------------------------------
 # En production, les avertissements et les erreurs vont dans logs/index_stellaire.log

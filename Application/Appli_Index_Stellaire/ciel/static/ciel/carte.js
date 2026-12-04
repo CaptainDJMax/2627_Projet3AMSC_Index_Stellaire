@@ -3015,6 +3015,33 @@
     messageEclairMinuteur = setTimeout(function () { elMessageEclair.hidden = true; }, duree_ms || 5000);
   }
 
+  // 4 décembre 2026 : avec le code de pilotage, la position devient celle du bras (tant qu'il n'a
+  // pas de GPS) et l'heure du téléphone remet le Pi à l'heure. Sans code, la carte seule s'en sert.
+  function envoyerPosition(coords) {
+    const corps = Object.assign({}, coords, { heure_client: Date.now() });
+    posterJson(carte.dataset.urlLieu, corps)
+      .then(function (r) {
+        if (r.statut !== 200) {
+          messageEclair((r.donnees && r.donnees.erreur) || "Position refusée par le serveur.");
+          return;
+        }
+        if (r.donnees.bras === "code_requis" && pointage && pointage.pilotage && pointage.pilotage.configure) {
+          // La carte l'utilise déjà ; le code permet de l'envoyer aussi au bras
+          messageEclair("Position partagée avec la carte. Entre le code pour l'envoyer au bras.", 8000);
+          demanderCode({ relancer: function () { envoyerPosition(coords); } });
+          return;
+        }
+        let texte = "Position partagée";
+        if (r.donnees.bras === "envoye") texte += " avec la carte et le bras";
+        texte += ".";
+        if (r.donnees.heure && r.donnees.heure.reglee) texte += " " + r.donnees.heure.message;
+        messageEclair(texte + " La carte se recharge…");
+        // tout le calcul (vue, objets, fuseau) repart du bon lieu ; pause pour lire le message
+        setTimeout(function () { window.location.reload(); }, 2000);
+      })
+      .catch(function () { messageEclair("Serveur injoignable."); });
+  }
+
   elBtnPosition.addEventListener("click", function () {
     if (elBtnPosition.getAttribute("aria-pressed") === "true") {
       // Déjà partagée : un deuxième clic la retire
@@ -3034,21 +3061,11 @@
     messageEclair("Localisation en cours…", 15000);
     navigator.geolocation.getCurrentPosition(
       function (position) {
-        const corps = {
+        envoyerPosition({
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
           altitude_m: position.coords.altitude || 0,
-        };
-        posterJson(carte.dataset.urlLieu, corps)
-          .then(function (r) {
-            if (r.statut !== 200) {
-              messageEclair((r.donnees && r.donnees.erreur) || "Position refusée par le serveur.");
-              return;
-            }
-            messageEclair("Position partagée : la carte se recharge…");
-            window.location.reload(); // tout le calcul (vue, objets, fuseau) repart du bon lieu
-          })
-          .catch(function () { messageEclair("Serveur injoignable."); });
+        });
       },
       function (erreur) {
         const messages = {

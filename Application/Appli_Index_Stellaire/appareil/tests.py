@@ -148,7 +148,8 @@ class ApiAppareilTests(TestCase):
                 patch("appareil.services.altaz", wraps=altaz) as calcul:
             d = self.sync({}, **self.entete).json()
         commande = d["commande"]
-        self.assertEqual({"id", "mode", "objet", "cible", "trajectoire", "coordonnees", "etape"}, set(commande))  # 6.1, 8.4, 8.5
+        self.assertEqual({"id", "mode", "objet", "cible", "trajectoire", "coordonnees", "etape", "lieu"}, set(commande))  # 6.1, 8.4, 8.5, lieu (4 décembre 2026)
+        self.assertEqual(commande["lieu"], settings.LIEU_PAR_DEFAUT)  # ni GPS ni téléphone
         self.assertIsNone(commande["coordonnees"])  # un objet de la base, pas un point du ciel
         self.assertIsNone(commande["etape"])  # pas une visite guidée
         self.assertEqual(commande["trajectoire"], "/api/appareil/trajectoire/")

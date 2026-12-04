@@ -293,11 +293,40 @@ def carte(request):
     return render(request, "ciel/carte.html", {"lieu": lieu})
 
 
+# Heure envoyée par le téléphone (millisecondes depuis 1970) : bornes de vraisemblance
+HEURE_CLIENT_MINI_MS = 1_767_225_600_000  # 1er janvier 2026
+HEURE_CLIENT_MAXI_MS = 2_524_608_000_000  # 1er janvier 2050 (fin de l'éphéméride DE421 : 2049)
+
+
+def _bras_et_heure(request, lieu, heure_client):
+    """4 décembre 2026 : avec le code de pilotage, la position du téléphone devient celle du bras
+    (tant qu'il n'a pas de GPS) et son heure remet le Pi à l'heure. Sans code, rien ne change
+    pour le bras : seule la carte de ce navigateur utilise la position (Partie 6.4).
+    Renvoie (bras, heure) : bras = "envoye", "retire", "code_requis" ou "aucun_appareil"."""
+    from appareil import horloge, pilotage, services  # import tardif, comme dans ciel/lieu.py
+
+    appareil = services.appareil_principal()
+    if appareil is None:
+        return "aucun_appareil", None
+    if not pilotage.est_autorise(request):
+        return "code_requis", None
+    if lieu is None:
+        services.retirer_lieu_telephone(appareil)
+        return "retire", None
+    services.definir_lieu_telephone(appareil, lieu["latitude"], lieu["longitude"], lieu["altitude_m"])
+    heure = None
+    if heure_client is not None:
+        heure = horloge.regler(datetime.fromtimestamp(heure_client / 1000, tz=timezone.utc))
+    return "envoye", heure
+
+
 @require_POST
 def partager_lieu(request):
     """Partie 6.4 : ce navigateur partage sa position (bouton « Partager ma position »), ou la
-    retire. POST {"latitude": .., "longitude": .., "altitude_m": ..} ou {"partager": false}.
-    Ne touche pas le GPS du robot : sert seulement de secours tant qu'il n'en a pas."""
+    retire. POST {"latitude": .., "longitude": .., "altitude_m": .., "heure_client": ms} ou
+    {"partager": false}. Ne touche jamais le GPS du robot.
+    Réponse : {"lieu", "bras", "heure"} (voir _bras_et_heure ; heure = null ou
+    {ecart_s, reglee, message})."""
     try:
         corps = json.loads(request.body or b"{}")
         if not isinstance(corps, dict):
@@ -307,19 +336,29 @@ def partager_lieu(request):
 
     if corps.get("partager") is False:
         retirer_partage(request)
-        return JsonResponse({"lieu": None})
+        bras, _ = _bras_et_heure(request, None, None)
+        return JsonResponse({"lieu": None, "bras": bras, "heure": None})
 
     try:
         latitude = float(corps["latitude"])
         longitude = float(corps["longitude"])
         altitude_m = float(corps.get("altitude_m") or 0)
+        heure_client = corps.get("heure_client")
+        if heure_client is not None:
+            if isinstance(heure_client, bool) or not isinstance(heure_client, (int, float)):
+                raise ValueError("heure_client")
+            if not (math.isfinite(heure_client)
+                    and HEURE_CLIENT_MINI_MS <= heure_client <= HEURE_CLIENT_MAXI_MS):
+                raise ValueError("heure_client")
     except (KeyError, TypeError, ValueError):
         return JsonResponse(
-            {"erreur": 'Corps JSON attendu : {"latitude": .., "longitude": .., "altitude_m": ..}.'},
+            {"erreur": 'Corps JSON attendu : {"latitude": .., "longitude": .., "altitude_m": .., '
+                       '"heure_client": millisecondes (facultatif)}.'},
             status=400,
         )
     if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
         return JsonResponse({"erreur": "Coordonnées hors limites."}, status=400)
 
     definir_partage(request, latitude, longitude, altitude_m)
-    return JsonResponse({"lieu": lieu_partage(request)})
+    bras, heure = _bras_et_heure(request, lieu_partage(request), heure_client)
+    return JsonResponse({"lieu": lieu_partage(request), "bras": bras, "heure": heure})

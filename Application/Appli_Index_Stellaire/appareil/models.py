@@ -39,6 +39,13 @@ class Appareil(models.Model):
     altitude_m = models.FloatField(null=True, blank=True)  # mètres au-dessus de l'ellipsoïde
     lieu_mis_a_jour = models.DateTimeField(null=True, blank=True)
 
+    # Position du téléphone posé à côté du bras (bouton « Partager ma position », avec le code de
+    # pilotage) : sert tant que l'appareil n'a pas de GPS à lui. Vide tant que rien n'est partagé.
+    telephone_latitude = models.FloatField(null=True, blank=True)
+    telephone_longitude = models.FloatField(null=True, blank=True)
+    telephone_altitude_m = models.FloatField(null=True, blank=True)
+    telephone_mis_a_jour = models.DateTimeField(null=True, blank=True)
+
     def __str__(self):
         return self.nom
 

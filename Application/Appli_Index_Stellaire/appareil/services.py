@@ -13,8 +13,9 @@ from .models import Appareil, Commande
 
 
 def lieu_observation(appareil=None, secours=None):
-    """Où se trouve le bras : la position GPS qu'il a rapportée (Partie 6.2), sinon `secours`
-    (la position partagée par un navigateur, Partie 6.4), sinon le lieu par défaut des réglages.
+    """Où se trouve le bras : la position GPS qu'il a rapportée (Partie 6.2), sinon celle du
+    téléphone posé à côté de lui (`lieu_telephone`), sinon `secours` (la position partagée par un
+    navigateur, Partie 6.4), sinon le lieu par défaut des réglages.
     Indispensable pour l'ISS : 10 km d'écart = 1,5° d'erreur."""
     if appareil is not None and appareil.latitude is not None and appareil.longitude is not None:
         return {
@@ -22,9 +23,45 @@ def lieu_observation(appareil=None, secours=None):
             "longitude": appareil.longitude,
             "altitude_m": appareil.altitude_m if appareil.altitude_m is not None else 0,
         }
+    telephone = lieu_telephone(appareil)
+    if telephone is not None:
+        return telephone
     if secours is not None:
         return secours
     return settings.LIEU_PAR_DEFAUT
+
+
+def lieu_telephone(appareil):
+    """{latitude, longitude, altitude_m} du téléphone partagé pour le bras, ou None."""
+    if appareil is None or appareil.telephone_latitude is None or appareil.telephone_longitude is None:
+        return None
+    return {
+        "latitude": appareil.telephone_latitude,
+        "longitude": appareil.telephone_longitude,
+        "altitude_m": appareil.telephone_altitude_m if appareil.telephone_altitude_m is not None else 0,
+    }
+
+
+def definir_lieu_telephone(appareil, latitude, longitude, altitude_m):
+    """Le téléphone posé à côté du bras donne sa position : le bras calcule depuis là tant qu'il
+    n'a pas de GPS. La commande en cours garde son id ; le champ `lieu` de la synchronisation
+    change, ce qui dit à l'appareil de retélécharger sa trajectoire."""
+    from django.utils import timezone
+
+    appareil.telephone_latitude, appareil.telephone_longitude = latitude, longitude
+    appareil.telephone_altitude_m = altitude_m
+    appareil.telephone_mis_a_jour = timezone.now()
+    appareil.save(update_fields=[
+        "telephone_latitude", "telephone_longitude", "telephone_altitude_m", "telephone_mis_a_jour",
+    ])
+
+
+def retirer_lieu_telephone(appareil):
+    appareil.telephone_latitude = appareil.telephone_longitude = appareil.telephone_altitude_m = None
+    appareil.telephone_mis_a_jour = None
+    appareil.save(update_fields=[
+        "telephone_latitude", "telephone_longitude", "telephone_altitude_m", "telephone_mis_a_jour",
+    ])
 
 
 def appareil_principal():

@@ -9,6 +9,10 @@
   « production » : DEBUG coupé, fichiers statiques versionnés (fini le Ctrl+F5), erreurs dans logs/.
   « hotes » : noms ou adresses par lesquels on joint le serveur (en plus de localhost et de l'adresse
   locale du PC, ajoutées toutes seules).
+  « https » (facultatif, Partie 14.2) : true quand Caddy sert la page en HTTPS devant Waitress
+  (Raspberry Pi). Django accepte alors les envois venant de https://<chaque hôte>.
+  « regler_horloge » (facultatif) : true pour que le téléphone remette le Pi à l'heure quand il
+  partage sa position (il faut avoir lancé deploiement/installer_heure.sh une fois).
 
 Variables d'environnement prioritaires (utile sur un serveur) : INDEX_STELLAIRE_CLE,
 INDEX_STELLAIRE_PRODUCTION (« 1 » ou « 0 »), INDEX_STELLAIRE_HOTES (séparés par des virgules).
@@ -19,7 +23,7 @@ import os
 import secrets
 import socket
 
-CLES_CONNUES = {"production", "hotes"}
+CLES_CONNUES = {"production", "hotes", "https", "regler_horloge"}
 
 
 class ConfigInvalide(Exception):
@@ -40,8 +44,9 @@ def lire_config(base_dir):
         inconnues = set(config) - CLES_CONNUES
         if inconnues:
             raise ConfigInvalide("config_locale.json : clé(s) inconnue(s) : " + ", ".join(sorted(inconnues)))
-        if not isinstance(config.get("production", False), bool):
-            raise ConfigInvalide("config_locale.json : « production » doit valoir true ou false")
+        for cle in ("production", "https", "regler_horloge"):
+            if not isinstance(config.get(cle, False), bool):
+                raise ConfigInvalide(f"config_locale.json : « {cle} » doit valoir true ou false")
         hotes = config.get("hotes", [])
         if not isinstance(hotes, list) or not all(isinstance(h, str) and h.strip() for h in hotes):
             raise ConfigInvalide("config_locale.json : « hotes » doit être une liste de textes")
@@ -85,3 +90,8 @@ def hotes_autorises(config):
     if ip:
         hotes.append(ip)
     return list(dict.fromkeys(hotes))  # sans doublon, dans l'ordre
+
+
+def origines_https(config):
+    """CSRF_TRUSTED_ORIGINS derrière Caddy : https://<hôte> pour chaque hôte de la config."""
+    return [f"https://{h.strip()}" for h in config.get("hotes", [])]

@@ -68,6 +68,7 @@ def _commande_pour_appareil(appareil, instant):
         logger.warning("Cible impossible à calculer pour %s", commande.nom)
         return None
     quand = instant.utc_datetime()
+    lieu = services.lieu_observation(appareil)
     return {
         "id": commande.id,
         "mode": "pointer",
@@ -77,6 +78,10 @@ def _commande_pour_appareil(appareil, instant):
         "cible": cible,
         # Partie 6.1 : où télécharger la trajectoire longue (une fois par nouvelle commande)
         "trajectoire": reverse("appareil:trajectoire"),
+        # 4 décembre 2026 : lieu pour lequel la cible est calculée (GPS de l'appareil, sinon
+        # téléphone partagé, sinon lieu par défaut). S'il diffère du `lieu` de la trajectoire
+        # téléchargée, l'appareil la retélécharge (le téléphone a donné une nouvelle position).
+        "lieu": {k: lieu[k] for k in ("latitude", "longitude", "altitude_m")},
     }
 
 
