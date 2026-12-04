@@ -6520,3 +6520,79 @@ aucun fichier en commun, rebase sans conflit.
 
 Tu peux supprimer `A_FAIRE_CATALOGUE.md` : son contenu est consigné ci-dessus.
 
+## Partie 14.2 : position du téléphone pour le bras, mise à l'heure du Pi, HTTPS derrière Caddy
+
+✅ **Piège à l'extraction, encore une fois** (troisième fois après les Parties 14.1 et 10 ter) :
+l'archive a été décompressée dans `Application/Application/Appli_Index_Stellaire/` au lieu de la
+racine du dépôt. Corrigé de la même façon : diff fichier par fichier avec `cmp`/`diff` contre la
+version réelle (rien en conflit avec un correctif local cette fois), copie des fichiers nouveaux et
+modifiés au bon endroit, suppression du dossier `Application/Application` en trop.
+
+Jusqu'ici, « Partager ma position » (Partie 6.4) ne servait qu'à la carte de ce navigateur. Avec
+le code de pilotage, le même bouton envoie maintenant la position **au bras aussi** : tant que
+l'appareil n'a pas son propre GPS (Partie 6.2), il calcule depuis la position du téléphone posé à
+côté de lui. L'ordre de priorité du lieu d'observation devient : GPS de l'appareil > téléphone
+partagé (avec code) > position partagée par un navigateur (sans code, Partie 6.4) > lieu par défaut
+des réglages. Sans code de pilotage, rien ne change pour le bras : seule la carte utilise la
+position, comme avant.
+
+- `appareil/models.py` : quatre champs sur `Appareil` (`telephone_latitude`, `telephone_longitude`,
+  `telephone_altitude_m`, `telephone_mis_a_jour`), migration `0005_position_telephone`.
+- `appareil/services.py` : `lieu_telephone()` / `definir_lieu_telephone()` / `retirer_lieu_telephone()` ;
+  `lieu_observation()` consulte le téléphone juste après le GPS de l'appareil.
+- `ciel/lieu.py` : `position_observation()` retombe sur `appareil.services.lieu_telephone()` avant
+  le lieu par défaut.
+- `appareil/views.py` : la synchronisation de l'appareil (`commande`) gagne un champ `lieu`
+  (latitude/longitude/altitude du lieu utilisé pour calculer la trajectoire) — **pour l'équipe
+  robot** : si ce `lieu` diffère de celui de la trajectoire déjà téléchargée, il faut la
+  retélécharger (le téléphone a donné une nouvelle position).
+- `ciel/views.py` : `POST /api/ciel/lieu/` accepte en plus `heure_client` (millisecondes depuis
+  1970) et répond `bras` (`"envoye"`, `"retire"`, `"code_requis"` ou `"aucun_appareil"`) et `heure`.
+  Sans code de pilotage configuré sur ce navigateur, la carte le propose (`demanderCode`, déjà en
+  place depuis la Partie 5) avant de relancer l'envoi.
+- `carte.js` : nouvelle fonction `envoyerPosition()` qui enrobe l'appel existant, affiche le
+  message adapté (carte seule / carte + bras / code requis), et recharge la page. **Aucun
+  recouvrement avec le retrait des anneaux autour des étoiles** (fait de mon côté, hors archive,
+  avant cette Partie) : les deux modifications touchent des zones différentes du fichier.
+- **Mise à l'heure du Pi** (`appareil/horloge.py`, nouveau) : le Raspberry Pi n'a pas d'horloge qui
+  tient hors tension ; sans Internet (réseau `index.stellaire` seul), son heure dérive. Si le
+  téléphone partage sa position avec plus de 30 s d'écart et que le Pi n'est pas synchronisé par
+  NTP, `horloge.regler()` appelle un script setuid minimal (`deploiement/index-stellaire-heure`,
+  installé par `deploiement/installer_heure.sh`) pour corriger l'heure système — seulement si
+  `regler_horloge: true` dans `config_locale.json`.
+- **HTTPS derrière Caddy** (Partie 14.2 dans `settings.py`) : la page servie en HTTPS par Caddy
+  (devant Waitress sur le Pi) était rejetée par Django (« Position refusée par le serveur », une
+  erreur CSRF liée au `X-Forwarded-Proto`). `config_locale.py` gagne les clés `https` et
+  `regler_horloge` ; quand `https: true`, `settings.py` définit `SECURE_PROXY_SSL_HEADER` et
+  `CSRF_TRUSTED_ORIGINS` (via la nouvelle fonction `origines_https()`). Pas de cookies `Secure` :
+  l'ESP32 et le PC continuent d'accéder en HTTP simple sur le port 8000. Ce réglage confirme aussi,
+  en passant, que le bouton position fonctionnera désormais sur téléphone même hors réseau local
+  classique (l'API de géolocalisation exige un contexte sécurisé, HTTPS ou localhost) : c'est la
+  vraie résolution du souci remonté avant la pause d'un mois.
+- Nouveau dossier `deploiement/` : `Caddyfile` (configuration du reverse proxy), script d'heure et
+  son installeur ci-dessus.
+
+### Envoyé
+
+```
+python manage.py migrate       # appareil 0005
+python manage.py test          # 211 tests OK
+git add .
+git commit -m "Position du telephone pour le bras, mise a l'heure du Pi, HTTPS derriere Caddy"
+git push
+```
+
+### À savoir
+
+- **Le Raspberry Pi est déjà en service** : `config_locale.json` y tourne avec `"production": true`,
+  une liste d'hôtes autorisés (dont `index.stellaire`), Caddy devant Waitress via un service
+  systemd (`index-stellaire`), et le Wi-Fi local s'appelle `index.stellaire`. Sur le Pi, le dépôt
+  et le venv sont déjà en place (`~/2627_Projet3AMSC_Index_Stellaire`) ; la mise à jour consiste à
+  `git checkout index_stellaire/settings.py` (retire un correctif provisoire posé directement sur
+  le Pi), `git pull`, `migrate`, lancer `installer_heure.sh`, remplacer `config_locale.json` avec
+  les clés `https`/`regler_horloge`, puis `sudo systemctl restart index-stellaire`.
+- L'ESP32 (communication Wi-Fi/HTTP avec le serveur) reste à faire séparément ; aucun lien avec
+  cette Partie, qui ne concerne que le serveur et la position partagée par téléphone.
+
+Tu peux supprimer `A_FAIRE_POSITION_TELEPHONE.md` : son contenu est consigné ci-dessus.
+
