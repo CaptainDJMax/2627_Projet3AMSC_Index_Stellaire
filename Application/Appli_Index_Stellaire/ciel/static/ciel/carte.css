@@ -360,6 +360,21 @@ body {
   stroke-width: 1.5;
 }
 
+/* Satellite : premier pic à venir (heure et hauteur) */
+#fiche-courbe .pic {
+  fill: #ffd27a;
+  stroke: #05070d;
+  stroke-width: 1;
+}
+
+#fiche-courbe .pic-texte {
+  fill: #ffd27a;
+  font-size: 9px;
+  paint-order: stroke;
+  stroke: #05070d;
+  stroke-width: 2.5px;
+}
+
 /* Partie 6.3 : prochains passages d'un satellite */
 #fiche-passages {
   margin: 6px 0 12px;

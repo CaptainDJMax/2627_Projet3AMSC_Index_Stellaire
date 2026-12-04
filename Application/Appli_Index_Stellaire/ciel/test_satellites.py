@@ -227,6 +227,15 @@ class IssSurLaCarteTests(DossierTleTemporaire, TestCase):
         culminations = [p["culmination"] for p in d["passages"]]
         self.assertEqual(culminations, sorted(culminations))
 
+    def test_courbe_de_la_fiche_sur_3_h(self):
+        """4 décembre 2026 : la fiche de l'ISS demande ?duree=3&pas=1 pour une courbe lisible."""
+        d = self.client.get(f"/api/ciel/objets/{self.iss.id}/",
+                            {"instant": self.instant.isoformat(), "duree": 3, "pas": 1}).json()
+        self.assertEqual(len(d["trajectoire"]), 181)  # 3 h, un point par minute
+        hauteurs = [p["elevation"] for p in d["trajectoire"]]
+        self.assertGreater(max(hauteurs) - min(hauteurs), 60)  # passages et descentes sous l'horizon
+        self.assertIsInstance(d["passages"], list)  # la liste des passages reste là
+
     def test_passage_visible_seulement_de_nuit(self):
         ts = astro._timescale()
         terre_lieu = astro._ephemerides()["earth"] + astro.wgs84.latlon(*self.LIEU[:2], elevation_m=self.LIEU[2])

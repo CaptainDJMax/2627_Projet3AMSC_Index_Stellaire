@@ -1923,7 +1923,9 @@
     derniereDemandeFiche = Date.now();
     const id = selection;
     const cible = horloge.virtuel;
-    const url = carte.dataset.urlObjets + id + "/?instant=" + encodeURIComponent(new Date(cible).toISOString());
+    let url = carte.dataset.urlObjets + id + "/?instant=" + encodeURIComponent(new Date(cible).toISOString());
+    // Un satellite fait le tour de la Terre en 90 min : courbe sur 3 h, un point par minute
+    if (estSatellite(id)) url += "&duree=" + DUREE_COURBE_SATELLITE_H + "&pas=1";
     fetch(url)
       .then(function (reponse) {
         if (!reponse.ok) throw new Error("HTTP " + reponse.status);
@@ -1943,11 +1945,21 @@
       });
   }
 
+  // Satellite (ISS) : courbe de hauteur sur 3 h au lieu de 24 h, recalculée toutes les heures
+  const DUREE_COURBE_SATELLITE_H = 3;
+  const FICHE_SATELLITE_PERIMEE_APRES = 3600 * 1000; // ms virtuelles
+
+  function estSatellite(id) {
+    const o = objets.find(function (obj) { return obj.id === id; });
+    return Boolean(o && o.categorie === "satellite");
+  }
+
   // La fiche est calculée pour 24 h : on la recalcule quand elle est dépassée
   function fichePerimee() {
     if (!fiche || ficheEnCours || Date.now() - derniereDemandeFiche < DELAI_MINI_REQUETES) return false;
+    const perimeeApres = fiche.passages ? FICHE_SATELLITE_PERIMEE_APRES : FICHE_PERIMEE_APRES;
     return (
-      Math.abs(horloge.virtuel - instantFiche) > FICHE_PERIMEE_APRES ||
+      Math.abs(horloge.virtuel - instantFiche) > perimeeApres ||
       fiche.levers_couchers.some(function (e) { return Date.parse(e.instant) < horloge.virtuel; })
     );
   }
@@ -2046,8 +2058,11 @@
     majBoutonsVisite();
     majJournalFiche();
     const passages = fiche && fiche.passages;
-    // 6.3 : pour un satellite, la liste des passages remplace la courbe (style : `hidden` ne marche pas sur un SVG)
-    el.courbe.style.display = passages ? "none" : "";
+    // 6.3 : un satellite a sa liste de passages ; depuis le 4 décembre 2026, il garde aussi sa
+    // courbe, sur 3 h (deux tours de Terre) au lieu de 24 h, pour rester lisible
+    el.courbe.setAttribute("aria-label", passages
+      ? "Hauteur de l'objet sur les " + DUREE_COURBE_SATELLITE_H + " prochaines heures"
+      : "Hauteur de l'objet sur les 24 prochaines heures");
     if (passages) remplirPassages(passages); else el.passages.hidden = true;
     tracerCourbe();
     majBoutonPointer();
@@ -2233,6 +2248,34 @@
     });
     const pos = positionActuelle();
     if (pos) ajouter("circle", { class: "maintenant", cx: x(horloge.virtuel), cy: y(pos.elevation), r: 4 });
+    if (fiche.passages) marquerProchainPic(ajouter, x, y, t0, duree, L);
+  }
+
+  // Satellite (4 décembre 2026) : le premier pic à venir (culmination du prochain passage,
+  // même s'il y en a plusieurs sur la courbe), avec son heure et sa hauteur écrites dessus.
+  // Hors de la courbe (plus de 3 h), l'information s'écrit en haut à droite.
+  function marquerProchainPic(ajouter, x, y, t0, duree, L) {
+    const pic = fiche.passages.find(function (p) { return Date.parse(p.culmination) > horloge.virtuel; });
+    if (!pic) return;
+    const t = Date.parse(pic.culmination);
+    const quand = new Date(t);
+    const hauteur = Math.round(pic.hauteur_max) + "°" + (pic.visible ? " · visible" : "");
+    const texte = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    texte.setAttribute("class", "pic-texte");
+    if (t <= t0 + duree) {
+      const cx = x(t), cy = y(pic.hauteur_max);
+      ajouter("circle", { class: "pic", cx: cx, cy: cy, r: 3.5 });
+      texte.setAttribute("x", Math.min(L - 4, Math.max(4, cx)).toFixed(1));
+      texte.setAttribute("y", Math.max(9, cy - 6).toFixed(1));
+      texte.setAttribute("text-anchor", cx < 60 ? "start" : cx > L - 60 ? "end" : "middle");
+      texte.textContent = fmtHeure.format(quand) + " · " + hauteur;
+    } else {
+      texte.setAttribute("x", L - 4);
+      texte.setAttribute("y", 10);
+      texte.setAttribute("text-anchor", "end");
+      texte.textContent = "Prochain pic : " + fmtJourCourt.format(quand) + " " + fmtHeure.format(quand) + " · " + hauteur;
+    }
+    el.courbe.appendChild(texte);
   }
 
   // ===========================================================================
