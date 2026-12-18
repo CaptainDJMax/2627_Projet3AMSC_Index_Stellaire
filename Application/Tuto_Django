@@ -6629,3 +6629,38 @@ git commit -m "Courbe de hauteur lisible pour les satellites (ISS) : 3 h au lieu
 git push
 ```
 
+## La synchronisation de l'appareil expose toujours le lieu d'observation et sa source
+
+✅ Reçu sans fichier `A_FAIRE`, dans un dossier `lieu-permanent` (même piège d'extraction, une
+fois de plus — ici décompressé deux niveaux trop profond : `lieu-permanent/Application/
+Appli_Index_Stellaire/...`). Quatre fichiers, tous déjà existants, diffés puis copiés au bon
+endroit ; dossier en trop supprimé.
+
+Jusqu'ici, `GET /api/appareil/sync/` ne renvoyait un `lieu` que dans `commande`, donc rien quand
+il n'y a pas de commande en cours. Le STM32 a pourtant toujours besoin de savoir d'où il regarde
+(SGP4 de l'ISS, affichage, journal), même sans viser quoi que ce soit. La synchronisation expose
+maintenant `lieu` au niveau racine de la réponse, systématiquement :
+
+- `appareil/services.py` : nouvelle fonction `source_du_lieu(appareil)` → `"gps"` (GPS de
+  l'appareil, Partie 6.2), `"telephone"` (position partagée pour le bras, Partie 14.2), ou
+  `"defaut"` (`LIEU_PAR_DEFAUT` des réglages) — même ordre de priorité que `lieu_observation()`,
+  sans le secours navigateur (qui ne concerne que la carte, jamais l'appareil).
+- `appareil/views.py` : la réponse de synchronisation gagne `"lieu": {latitude, longitude,
+  altitude_m, source}` à côté de (et en plus du) `lieu` déjà présent dans `commande` quand il y en
+  a une.
+- Tests : `test_lieu_toujours_dans_la_synchronisation` (nouveau, dans `test_position_telephone.py`)
+  vérifie l'enchaînement défaut → téléphone → GPS sur une synchronisation sans commande ; un test
+  existant dans `tests.py` est mis à jour pour la nouvelle clé.
+
+### Envoyé
+
+```
+python manage.py test   # 213 tests OK
+git add Application/Appli_Index_Stellaire/appareil/services.py \
+        Application/Appli_Index_Stellaire/appareil/test_position_telephone.py \
+        Application/Appli_Index_Stellaire/appareil/tests.py \
+        Application/Appli_Index_Stellaire/appareil/views.py
+git commit -m "La synchronisation de l'appareil expose toujours le lieu d'observation et sa source"
+git push
+```
+
