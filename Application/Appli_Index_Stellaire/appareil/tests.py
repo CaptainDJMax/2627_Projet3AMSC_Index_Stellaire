@@ -138,8 +138,9 @@ class ApiAppareilTests(TestCase):
 
     def test_contrat_de_la_reponse_sans_commande(self):
         d = self.sync({}, **self.entete).json()
-        self.assertEqual({"heure_serveur", "intervalle_ms", "commande"}, set(d))
+        self.assertEqual({"heure_serveur", "intervalle_ms", "commande", "lieu"}, set(d))  # lieu : 18 décembre 2026
         self.assertIsNone(d["commande"])
+        self.assertEqual(d["lieu"], {**settings.LIEU_PAR_DEFAUT, "source": "defaut"})
 
     def test_la_commande_donne_la_cible_calculee(self):
         services.definir_cible(self.appareil, self.jupiter)

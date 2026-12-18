@@ -129,10 +129,18 @@ def synchroniser(request):
     appareil.save()
 
     instant = maintenant()
+    lieu = services.lieu_observation(appareil)
     return JsonResponse({
         "heure_serveur": instant.utc_iso(),
         "intervalle_ms": INTERVALLE_MS,
         "commande": _commande_pour_appareil(appareil, instant),
+        # 18 décembre 2026 : où le serveur place l'appareil, même sans commande (le STM32 le
+        # connaît toujours : SGP4 de l'ISS, affichage, journal). source : "gps" (le sien),
+        # "telephone" (partagé avec le code) ou "defaut" (LIEU_PAR_DEFAUT des réglages).
+        "lieu": {
+            **{k: lieu[k] for k in ("latitude", "longitude", "altitude_m")},
+            "source": services.source_du_lieu(appareil),
+        },
     })
 
 

@@ -31,6 +31,16 @@ def lieu_observation(appareil=None, secours=None):
     return settings.LIEU_PAR_DEFAUT
 
 
+def source_du_lieu(appareil):
+    """D'où vient le lieu de lieu_observation(appareil) (sans secours de navigateur) :
+    "gps" (l'appareil lui-même), "telephone" (partagé pour le bras) ou "defaut" (réglages)."""
+    if appareil is not None and appareil.latitude is not None and appareil.longitude is not None:
+        return "gps"
+    if lieu_telephone(appareil) is not None:
+        return "telephone"
+    return "defaut"
+
+
 def lieu_telephone(appareil):
     """{latitude, longitude, altitude_m} du téléphone partagé pour le bras, ou None."""
     if appareil is None or appareil.telephone_latitude is None or appareil.telephone_longitude is None:

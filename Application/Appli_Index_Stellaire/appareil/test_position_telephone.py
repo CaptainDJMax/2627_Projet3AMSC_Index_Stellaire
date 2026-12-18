@@ -72,6 +72,17 @@ class PositionDuTelephoneTests(TestCase):
         # Un autre navigateur, sans position à lui, voit aussi la carte depuis le téléphone
         self.assertEqual(Client().get("/api/ciel/objets/").json()["lieu"], CAPE_TOWN)
 
+    def test_lieu_toujours_dans_la_synchronisation(self):
+        """18 décembre 2026 : l'appareil connaît son lieu et sa source, même sans commande."""
+        self.assertEqual(self.sync()["lieu"]["source"], "defaut")
+        self.autoriser()
+        self.partager(CAPE_TOWN)
+        d = self.sync()
+        self.assertIsNone(d["commande"])
+        self.assertEqual(d["lieu"], {**CAPE_TOWN, "source": "telephone"})
+        d = self.client.post("/api/appareil/sync/", LYON, content_type="application/json", **self.entete).json()
+        self.assertEqual(d["lieu"], {**LYON, "source": "gps"})
+
     def test_le_gps_du_robot_reste_prioritaire(self):
         self.autoriser()
         self.partager(CAPE_TOWN)
