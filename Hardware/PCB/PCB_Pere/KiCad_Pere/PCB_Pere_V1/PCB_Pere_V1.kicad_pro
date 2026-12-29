@@ -183,6 +183,7 @@
         {
           "td_allow_use_two_tracks": true,
           "td_curve_segcount": 0,
+          "td_enabled": false,
           "td_height_ratio": 1.0,
           "td_length_ratio": 0.5,
           "td_maxheight": 2.0,
@@ -194,6 +195,7 @@
         {
           "td_allow_use_two_tracks": true,
           "td_curve_segcount": 0,
+          "td_enabled": false,
           "td_height_ratio": 1.0,
           "td_length_ratio": 0.5,
           "td_maxheight": 2.0,
@@ -205,6 +207,7 @@
         {
           "td_allow_use_two_tracks": true,
           "td_curve_segcount": 0,
+          "td_enabled": false,
           "td_height_ratio": 1.0,
           "td_length_ratio": 0.5,
           "td_maxheight": 2.0,
@@ -496,6 +499,7 @@
       "pin_to_pin": "error",
       "power_pin_not_driven": "warning",
       "same_local_global_label": "warning",
+      "same_local_global_power": "warning",
       "similar_label_and_power": "warning",
       "similar_labels": "warning",
       "similar_power": "warning",
@@ -561,7 +565,7 @@
       "+3V3": "rgb(255, 128, 128)",
       "GND": "rgb(0, 0, 0)"
     },
-    "netclass_assignments": null,
+    "netclass_assignments": {},
     "netclass_patterns": [
       {
         "netclass": "Big Ampère",
@@ -595,7 +599,7 @@
       "netlist": "",
       "plot": "",
       "specctra_dsn": "",
-      "step": "",
+      "step": "PCB_Pere_V1.step",
       "vrml": ""
     },
     "page_layout_descr_file": ""
@@ -730,7 +734,7 @@
         "uuid": "211fd2c7-a689-4f6d-9a31-462e9bb4f921"
       }
     ],
-    "used_designators": "#FLG1-4,L1-2,CN1-4,TP1-7,LED1-6,R1-24,C1-46,H1-2,X1-3,#PWR1-72,U1-7",
+    "used_designators": "#FLG1-4,#PWR1-72,C1-46,CN1-4,H1-2,L1-2,LED1-6,R1-24,TP1-13,U1-7,X1-3",
     "variants": []
   },
   "sheets": [

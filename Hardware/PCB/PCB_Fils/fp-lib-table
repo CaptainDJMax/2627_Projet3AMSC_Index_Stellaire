@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "EasyEDA") (type "KiCad") (uri "/home/alexei/Documents/ENSEA/Semestre_9/Projet_MSC/2627_Projet3AMSC_Index_Stellaire/Hardware/PCB/Custom_library/EasyEDA_Mere/EasyEDA.pretty") (options "") (descr ""))
+)

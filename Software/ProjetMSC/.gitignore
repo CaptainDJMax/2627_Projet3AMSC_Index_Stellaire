@@ -1,0 +1,5 @@
+/Debug/
+/build/
+/tests/test_drivers
+/tests/test_motion
+/tests/test_cli

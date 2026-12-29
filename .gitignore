@@ -3,6 +3,7 @@ venv/
 
 # Secrets (clés, mots de passe)
 .env
+code_pilotage.txt
 
 # Python
 __pycache__/
@@ -10,4 +11,25 @@ __pycache__/
 
 # Base de données locale Django
 db.sqlite3
-Hardware/PCB/PCB_Pere/KiCad_Pere/PCB_Pere_V1/.history/
+media/
+
+# Fichiers de référence téléchargés par Skyfield (éphémérides, catalogue)
+donnees_skyfield/
+
+# Partie 14 : réglages et données propres à la machine
+cle_secrete.txt
+config_locale.json
+staticfiles/
+logs/
+sauvegardes/
+
+# Catalogue automatique : téléchargé sur chaque machine (résumés Wikipédia, état des mises à jour)
+donnees_catalogue/
+
+# KiCad / temporaires
+.kikit_pkgs/
+*.lck
+.history/
+*-unsaved-export-*.kicad_prl
+_restore_backup_*/
+*-drc.rpt
