@@ -1,0 +1,9 @@
+# Copie de référence de /etc/caddy/Caddyfile sur le Raspberry Pi (4 décembre 2026).
+# Caddy sert la page en HTTPS (certificat local, « tls internal ») et la transmet à Waitress.
+# Le certificat racine de Caddy est à installer une fois sur chaque téléphone :
+#   /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
+# config_locale.json doit contenir "https": true et ces noms dans "hotes".
+index.stellaire, 192.168.4.1 {
+    tls internal
+    reverse_proxy 127.0.0.1:8000
+}

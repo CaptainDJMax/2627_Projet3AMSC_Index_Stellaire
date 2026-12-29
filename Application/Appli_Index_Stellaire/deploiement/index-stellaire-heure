@@ -1,0 +1,20 @@
+#!/bin/sh
+# Règle l'horloge du Raspberry Pi sur l'heure donnée par le téléphone.
+# Argument : secondes depuis le 1er janvier 1970 (UTC). Lancé par le serveur avec sudo
+# (appareil/horloge.py) ; installé dans /usr/local/sbin par installer_heure.sh.
+# Codes de sortie : 0 = réglé ; 2 = argument refusé ; 3 = rien fait, l'heure vient d'Internet.
+set -eu
+
+case "${1:-}" in
+  ''|*[!0-9]*) echo "usage : $0 SECONDES_DEPUIS_1970" >&2; exit 2 ;;
+esac
+# Entre le 1er janvier 2026 et le 1er janvier 2050 (fin de l'éphéméride DE421)
+if [ "$1" -lt 1767225600 ] || [ "$1" -gt 2524608000 ]; then
+  echo "heure hors limites" >&2
+  exit 2
+fi
+# Synchronisé par Internet (NTP) : on ne touche à rien
+if [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" = "yes" ]; then
+  exit 3
+fi
+date -u -s "@$1" > /dev/null

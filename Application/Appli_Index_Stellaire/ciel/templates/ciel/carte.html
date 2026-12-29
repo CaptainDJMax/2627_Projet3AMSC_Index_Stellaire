@@ -1,0 +1,320 @@
+{% load static %}
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#05070d">
+  <link rel="icon" href="data:,"> <!-- pas d'icône pour l'instant : évite un 404 sur /favicon.ico -->
+  <title>Index Stellaire</title>
+  <link rel="stylesheet" href="{% static 'ciel/vendor/d3-celestial/celestial.css' %}">
+  <link rel="stylesheet" href="{% static 'ciel/carte.css' %}">
+</head>
+<body>
+  <div id="carte"
+       data-datapath="{% static 'ciel/vendor/d3-celestial/data/' %}"
+       data-url-objets="{% url 'ciel:objets' %}"
+       data-url-evenements="{% url 'ciel:evenements' %}"
+       data-url-point="{% url 'ciel:point' %}"
+       data-url-pointage="{% url 'appareil:etat' %}"
+       data-url-commande="{% url 'appareil:commande' %}"
+       data-url-arret="{% url 'appareil:arret' %}"
+       data-url-visite="{% url 'appareil:visite' %}"
+       data-url-visite-apercu="{% url 'appareil:visite_apercu' %}"
+       data-url-journal="{% url 'ciel:journal' %}"
+       data-url-journal-noter="{% url 'ciel:journal_noter' %}"
+       data-url-journal-export="{% url 'ciel:journal_export' %}"
+       data-url-pilotage="{% url 'appareil:pilotage' %}"
+       data-url-pilotage-fin="{% url 'appareil:pilotage_fin' %}"
+       data-url-lieu="{% url 'ciel:lieu' %}"
+       data-url-illustrations="{% static 'ciel/constellations/illustrations.json' %}"
+       data-dossier-illustrations="{% static 'ciel/constellations/illustrations/' %}"></div>
+  <div id="celestial-form"></div>
+
+  <!-- État de l'appareil (en haut de l'écran). Un toucher ouvre le panneau de l'appareil. -->
+  <button type="button" id="etat-appareil" class="verre" aria-expanded="false" aria-controls="panneau-appareil">
+    <span id="etat-point"></span>
+    <span aria-live="polite">
+      <strong id="etat-titre">Appareil</strong>
+      <span id="etat-detail" hidden></span>
+    </span>
+  </button>
+
+  <!-- Panneau de l'appareil : état détaillé et commandes -->
+  <div id="panneau-appareil" class="verre" hidden>
+    <p class="titre-panneau">Appareil</p>
+    <dl id="appareil-infos">
+      <div><dt>État</dt><dd id="app-etat">—</dd></div>
+      <div><dt>Mode</dt><dd id="app-mode">—</dd></div>
+      <div><dt>Batterie</dt><dd id="app-batterie">—</dd></div>
+      <div><dt>Dernier signal</dt><dd id="app-vu">—</dd></div>
+      <div><dt>Cible</dt><dd id="app-cible">—</dd></div>
+      <div><dt>Écart</dt><dd id="app-ecart">—</dd></div>
+    </dl>
+    <p id="app-note" hidden></p>
+    <button type="button" id="app-voir" class="large" hidden>Voir la cible</button>
+    <button type="button" id="app-arreter" class="large arreter" hidden>Arrêter le pointage</button>
+    <button type="button" id="app-visite" class="large secondaire">Visite guidée</button>
+    <p id="app-pilotage"></p>
+    <button type="button" id="app-verrou" class="large secondaire" hidden>Verrouiller</button>
+  </div>
+
+  <!-- Partie 5 : code de pilotage, demandé au premier « Pointer » ou « Arrêter » -->
+  <div id="panneau-code" class="verre" hidden>
+    <p class="titre-panneau">Code de pilotage</p>
+    <p id="code-explication">Entre le code pour piloter le bras. Ce navigateur restera autorisé 30 jours.</p>
+    <form id="code-formulaire">
+      <input type="password" id="code-champ" autocomplete="off" aria-label="Code de pilotage" required>
+      <button type="submit" id="code-valider" class="large">Valider</button>
+    </form>
+    <p id="code-message" role="alert" hidden></p>
+  </div>
+
+  <!-- Panneau du temps (s'ouvre au-dessus du bouton rond) -->
+  <div id="panneau-temps" class="verre" hidden>
+    <div id="panneau-heure"></div>
+    <div id="panneau-date"></div>
+    <div class="groupe" role="group" aria-label="Vitesse du temps">
+      <button type="button" data-vitesse="0" title="Pause">⏸</button>
+      <button type="button" data-vitesse="1">×1</button>
+      <button type="button" data-vitesse="60">×60</button>
+      <button type="button" data-vitesse="600">×600</button>
+      <button type="button" data-vitesse="3600">×3600</button>
+    </div>
+    <div class="groupe" role="group" aria-label="Sauter dans le temps">
+      <button type="button" data-saut="-86400000">−1 j</button>
+      <button type="button" data-saut="-3600000">−1 h</button>
+      <button type="button" data-saut="3600000">+1 h</button>
+      <button type="button" data-saut="86400000">+1 j</button>
+    </div>
+    <button type="button" id="btn-maintenant" class="large">Revenir à maintenant</button>
+  </div>
+
+  <!-- Recherche d'un astre (sur téléphone : au-dessus de la barre ; sur grand écran : à droite) -->
+  <div id="panneau-recherche" class="verre" hidden>
+    <input type="search" id="recherche-champ" placeholder="Rechercher un astre" autocomplete="off" aria-label="Rechercher un astre">
+    <ul id="recherche-liste"></ul>
+  </div>
+
+  <!-- Partie 7 : ce qu'on peut voir ce soir et les jours suivants -->
+  <div id="panneau-evenements" class="verre" hidden>
+    <p class="titre-panneau">Ce soir</p>
+    <p id="soir-nuit" class="note-panneau"></p>
+    <ul id="soir-astres" class="liste-evenements"></ul>
+    <button type="button" id="btn-proposer-visite" class="lien-panneau" hidden>Proposer une visite guidée de ce soir</button>
+    <p class="titre-panneau">Les 30 prochains jours</p>
+    <ul id="evenements-liste" class="liste-evenements"></ul>
+    <p id="evenements-etat" class="note-panneau" hidden></p>
+    <!-- Partie 8.3 : d'où viennent les événements (mention obligatoire pour COBS) -->
+    <p id="evenements-sources" class="credits"></p>
+    <!-- 14.1 bis : la visite guidée se retrouve aussi ici (avant : seulement dans le panneau de l'appareil) -->
+    <button type="button" id="btn-visite" class="lien-panneau">Visite guidée</button>
+    <button type="button" id="btn-journal" class="lien-panneau">Historique du bras</button>
+  </div>
+
+  <!-- Partie 8.4 : un point quelconque du ciel, choisi par un appui long -->
+  <div id="panneau-point" class="verre" hidden>
+    <button type="button" id="point-fermer" aria-label="Fermer">×</button>
+    <p class="titre-panneau">Point du ciel</p>
+    <dl id="point-infos">
+      <div><dt>Hauteur</dt><dd id="point-hauteur">—</dd></div>
+      <div><dt>Direction</dt><dd id="point-direction">—</dd></div>
+      <div class="pleine-largeur"><dt>Coordonnées (J2000)</dt><dd id="point-coordonnees">—</dd></div>
+    </dl>
+    <p id="point-soir" class="note-panneau"></p>
+    <button type="button" id="btn-pointer-point" class="large">Pointer ici</button>
+    <button type="button" id="btn-point-visite" class="large secondaire">Ajouter à la visite</button>
+    <p id="point-note" class="note-panneau"></p>
+  </div>
+
+  <!-- Partie 9 : journal d'observation (observations notées et pointages du bras) -->
+  <div id="panneau-journal" class="verre" hidden>
+    <button type="button" id="journal-fermer" class="fermer-rond" aria-label="Fermer">×</button>
+    <p class="titre-panneau">Historique du bras</p>
+    <p id="journal-filtre" class="note-panneau" hidden>
+      <span id="journal-filtre-nom"></span> ·
+      <button type="button" id="journal-tout" class="lien-panneau">tout voir</button>
+    </p>
+    <ul id="journal-liste" class="liste-evenements"></ul>
+    <p id="journal-etat" class="note-panneau"></p>
+    <a id="journal-export" class="lien-panneau" download hidden>Exporter les observations (tableur)</a>
+  </div>
+
+  <!-- Partie 9 : noter une observation -->
+  <div id="panneau-observation" class="verre" hidden>
+    <button type="button" id="observation-fermer" class="fermer-rond" aria-label="Fermer">×</button>
+    <p class="titre-panneau">Noter une observation</p>
+    <p id="observation-nom"></p>
+    <label class="champ">Quand
+      <input type="datetime-local" id="observation-quand"></label>
+    <p class="note-panneau">Ciel</p>
+    <div class="groupe-filtres" role="radiogroup" aria-label="Ciel">
+      <button type="button" data-ciel="clair" aria-pressed="false">Clair</button>
+      <button type="button" data-ciel="voile" aria-pressed="false">Voilé</button>
+      <button type="button" data-ciel="nuageux" aria-pressed="false">Nuageux</button>
+    </div>
+    <p class="note-panneau">Vu</p>
+    <div class="groupe-filtres" role="radiogroup" aria-label="Instrument">
+      <button type="button" data-instrument="oeil" aria-pressed="true">À l'œil nu</button>
+      <button type="button" data-instrument="jumelles" aria-pressed="false">Jumelles</button>
+      <button type="button" data-instrument="telescope" aria-pressed="false">Télescope</button>
+      <button type="button" data-instrument="bras" aria-pressed="false">Avec le bras</button>
+    </div>
+    <label class="champ">Note
+      <textarea id="observation-note" rows="3" maxlength="2000" placeholder="Ce que tu as vu, la couleur, avec qui..."></textarea></label>
+    <button type="button" id="observation-enregistrer" class="large">Enregistrer</button>
+    <p id="observation-message" class="note-panneau" role="alert"></p>
+  </div>
+
+  <!-- Partie 8.5 (F22) : visite guidée, plusieurs cibles enchaînées avec des horaires -->
+  <div id="panneau-visite" class="verre" hidden>
+    <button type="button" id="visite-fermer" aria-label="Fermer">×</button>
+    <p class="titre-panneau">Visite guidée</p>
+    <div id="visite-en-cours" hidden>
+      <p class="note-panneau">En cours :</p>
+      <ol id="visite-etapes-en-cours" class="etapes"></ol>
+      <button type="button" id="visite-arreter" class="large arreter">Arrêter la visite</button>
+    </div>
+    <p id="visite-titre-brouillon" class="note-panneau">Prochaine visite :</p>
+    <ol id="visite-etapes" class="etapes"></ol>
+    <p id="visite-vide" class="note-panneau">Le bras pointe les astres de la liste l'un après l'autre, chacun pendant
+      sa durée. Ajoute des astres avec « Ajouter à la visite » dans leur fiche (ils se mettent à la fin de la liste),
+      ou fais-toi proposer une visite de ce soir.</p>
+    <button type="button" id="visite-proposer" class="lien-panneau">Proposer une visite de ce soir</button>
+    <div id="visite-depart">
+      <label><input type="radio" name="visite-debut" value="maintenant" checked> Maintenant</label>
+      <label><input type="radio" name="visite-debut" value="heure"> À
+        <input type="time" id="visite-heure" value="21:00"></label>
+    </div>
+    <p id="visite-resume" class="note-panneau"></p>
+    <button type="button" id="visite-lancer" class="large">Lancer la visite</button>
+    <button type="button" id="visite-vider" class="large secondaire">Vider la liste</button>
+    <p id="visite-note" class="note-panneau"></p>
+  </div>
+
+  <!-- Calques : ce qui apparaît sur la carte -->
+  <div id="panneau-calques" class="verre" hidden>
+    <!-- 14.1 bis : deux groupes sans doublon. « Affichage » = le décor de la carte ; « Astres » = les
+         objets de la base (la recherche suit ces filtres) -->
+    <p class="titre-panneau">Affichage</p>
+    <div class="groupe-filtres deux">
+      <button type="button" data-calque="constellations" aria-pressed="true">Constellations</button>
+      <button type="button" data-calque="illustrations" aria-pressed="true">Illustrations</button>
+      <button type="button" data-calque="voieLactee" aria-pressed="true">Voie lactée</button>
+      <button type="button" data-calque="etiquettesEtoiles" aria-pressed="true">Noms des étoiles</button>
+    </div>
+    <p class="titre-panneau">Astres</p>
+    <div class="groupe-filtres deux">
+      <button type="button" data-filtre="planetes" aria-pressed="true">Soleil, Lune, planètes</button>
+      <button type="button" data-filtre="etoiles" aria-pressed="true">Étoiles</button>
+      <button type="button" data-filtre="cielProfond" aria-pressed="true">Ciel profond</button>
+      <button type="button" data-filtre="satellites" aria-pressed="true">Satellites</button>
+    </div>
+    <!-- Magnitude limite (4, 5 ou 6) : combien d'étoiles faibles sont dessinées en fond -->
+    <p class="titre-panneau">Étoiles du fond</p>
+    <div class="groupe-filtres" role="group" aria-label="Quantité d'étoiles du fond">
+      <button type="button" data-magnitude="4" aria-pressed="false">Brillantes</button>
+      <button type="button" data-magnitude="5" aria-pressed="false">Normal</button>
+      <button type="button" data-magnitude="6" aria-pressed="true">Toutes</button>
+    </div>
+    <!-- Mention obligatoire (Licence Art Libre) -->
+    <p class="credits">Illustrations : Johan Meuris (Stellarium),
+      <a href="https://artlibre.org/licence/lal/" target="_blank" rel="noopener">Licence Art Libre</a></p>
+  </div>
+
+  <!-- Direction regardée. Un toucher recentre la vue sur le sud. -->
+  <button type="button" id="boussole" class="verre" hidden aria-label="Recentrer la vue">
+    <span id="boussole-direction"></span>
+    <span id="boussole-hauteur"></span>
+  </button>
+
+  <!-- Fiche d'objet (s'ouvre quand on touche un objet de la carte) -->
+  <aside id="fiche" class="verre" hidden aria-live="polite">
+    <button type="button" id="fiche-fermer" aria-label="Fermer la fiche">×</button>
+    <img id="fiche-image" alt="" hidden>
+    <p id="fiche-credit" hidden></p>
+    <h2 id="fiche-nom"></h2>
+    <p id="fiche-sous-titre"></p>
+    <dl id="fiche-infos">
+      <div><dt>Hauteur</dt><dd id="fiche-hauteur">—</dd></div>
+      <div><dt>Direction</dt><dd id="fiche-direction">—</dd></div>
+      <div><dt>Lever</dt><dd id="fiche-lever">—</dd></div>
+      <div><dt>Coucher</dt><dd id="fiche-coucher">—</dd></div>
+    </dl>
+    <!-- Partie 8.1 : la fiche complétée -->
+    <dl id="fiche-plus">
+      <div><dt>Magnitude</dt><dd id="fiche-magnitude">—</dd></div>
+      <div><dt>Distance</dt><dd id="fiche-distance">—</dd></div>
+      <div id="ligne-eclairement" hidden><dt>Éclairée</dt><dd id="fiche-eclairement">—</dd></div>
+      <div class="pleine-largeur"><dt>Coordonnées (J2000)</dt><dd id="fiche-coordonnees">—</dd></div>
+    </dl>
+    <p id="fiche-ce-soir" hidden></p>
+    <p id="fiche-note-horizon" hidden></p>
+    <svg id="fiche-courbe" viewBox="0 0 300 64" role="img" aria-label="Hauteur de l'objet sur les 24 prochaines heures"></svg>
+    <section id="fiche-passages" hidden>
+      <h3>Prochains passages</h3>
+      <ol id="fiche-liste-passages"></ol>
+      <p id="fiche-aucun-passage" hidden>Aucun passage à plus de 10° dans les 48 h.</p>
+    </section>
+    <p id="fiche-alerte" role="note" hidden>Ne jamais regarder le Soleil sans filtre solaire homologué
+      (norme ISO 12312-2), ni à l'œil nu ni avec des jumelles, un télescope ou un appareil photo :
+      la lésion des yeux est immédiate.</p>
+    <p id="fiche-description"></p>
+    <p id="fiche-sources" hidden></p>
+    <button type="button" id="btn-pointer" class="large" disabled>Pointer</button>
+    <button type="button" id="btn-ajouter-visite" class="large secondaire" hidden>Ajouter à la visite</button>
+    <button type="button" id="btn-noter" class="large secondaire" hidden>Noter une observation</button>
+    <button type="button" id="btn-journal-astre" class="lien-panneau" hidden></button>
+    <p id="fiche-note-appareil">Aucun appareil connecté.</p>
+  </aside>
+
+  <!-- Zoom : boutons + et − (le pincement reste possible) -->
+  <div id="zoom" role="group" aria-label="Zoom">
+    <button type="button" id="zoom-plus" class="verre" aria-label="Zoomer">+</button>
+    <button type="button" id="zoom-moins" class="verre" aria-label="Dézoomer">−</button>
+  </div>
+
+  <!-- Barre de boutons ronds (d'autres s'ajouteront : recherche, calques, boussole...) -->
+  <nav id="barre" aria-label="Commandes">
+    <button type="button" id="btn-calques" class="rond verre" aria-expanded="false" aria-controls="panneau-calques" aria-label="Calques">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/>
+      </svg>
+    </button>
+    <button type="button" id="btn-temps" class="rond verre" aria-expanded="false" aria-controls="panneau-temps">
+      <span id="heure">--:--</span>
+    </button>
+    <button type="button" id="btn-recherche" class="rond verre" aria-expanded="false" aria-controls="panneau-recherche" aria-label="Rechercher">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>
+      </svg>
+    </button>
+    <button type="button" id="btn-evenements" class="rond verre" aria-expanded="false" aria-controls="panneau-evenements" aria-label="Événements visibles">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3.5c.6 3.9 2.6 5.9 6.5 6.5-3.9.6-5.9 2.6-6.5 6.5-.6-3.9-2.6-5.9-6.5-6.5 3.9-.6 5.9-2.6 6.5-6.5Z"/><path d="M18.5 15.5v4M16.5 17.5h4"/>
+      </svg>
+    </button>
+    <button type="button" id="btn-boussole" class="rond verre" aria-pressed="false" aria-label="Afficher la direction regardée">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5 5-2Z"/>
+      </svg>
+    </button>
+    <!-- Partie 6.4 : partager la position du navigateur, en secours tant que le robot n'a pas de GPS -->
+    <button type="button" id="btn-position" class="rond verre" aria-pressed="{{ lieu.partage|yesno:'true,false' }}" aria-label="Partager ma position">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 21s7-7.2 7-12a7 7 0 1 0-14 0c0 4.8 7 12 7 12Z"/><circle cx="12" cy="9" r="2.3"/>
+      </svg>
+    </button>
+  </nav>
+
+  <!-- Partie 6.4 : message bref (position partagée ou refusée) -->
+  <p id="message-eclair" class="verre" role="status" hidden></p>
+
+  {{ lieu|json_script:"donnees-lieu" }}
+
+  <script src="{% static 'ciel/vendor/d3-celestial/d3.min.js' %}"></script>
+  <script src="{% static 'ciel/vendor/d3-celestial/d3.geo.projection.min.js' %}"></script>
+  <script src="{% static 'ciel/vendor/d3-celestial/celestial.min.js' %}"></script>
+  <script src="{% static 'ciel/carte.js' %}"></script>
+</body>
+</html>

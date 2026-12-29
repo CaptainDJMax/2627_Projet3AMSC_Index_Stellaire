@@ -10,22 +10,33 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import sys
 from pathlib import Path
+
+from .config_locale import cle_secrete, hotes_autorises, lire_config, origines_https
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Partie 14 : réglages de la machine, hors de Git (voir config_locale.py).
+CONFIG_LOCALE = lire_config(BASE_DIR)
+EN_TEST = len(sys.argv) > 1 and sys.argv[1] == "test"
+# Les tests tournent toujours comme en développement (pas besoin de collectstatic).
+PRODUCTION = bool(CONFIG_LOCALE.get("production")) and not EN_TEST
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-9r=wl2y6u^0r(vsv0f%a#bpjar&tjhhld(62f%mv65wz)iiwn5'
+# Partie 14 : la clé n'est plus dans le code (l'ancienne est publique sur GitHub) :
+# cle_secrete.txt, créé au premier lancement, ou la variable INDEX_STELLAIRE_CLE.
+SECRET_KEY = cle_secrete(BASE_DIR)
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Développement : DEBUG et tous les hôtes (téléphone sur le Wi-Fi de la maison).
+# Production (config_locale.json) : DEBUG coupé, seulement les hôtes connus.
+DEBUG = not PRODUCTION
 
-ALLOWED_HOSTS = ["*"]
+ALLOWED_HOSTS = hotes_autorises(CONFIG_LOCALE) if PRODUCTION else ["*"]
 
 
 # Application definition
@@ -43,6 +54,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # Partie 14 : en production, WhiteNoise sert les fichiers statiques (voir STORAGES plus bas)
+    *(['whitenoise.middleware.WhiteNoiseMiddleware'] if PRODUCTION else []),
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -118,6 +131,77 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+# Partie 14 : en production, `collectstatic` copie les fichiers dans staticfiles/ avec leur
+# empreinte dans le nom (carte.3f2a9c.js) : un fichier modifié change de nom, le navigateur
+# ne peut plus garder l'ancien (fini le Ctrl+F5, indispensable avant la PWA, Partie 12).
+STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        "BACKEND": "index_stellaire.stockage.StockageStatique" if PRODUCTION
+        else "django.contrib.staticfiles.storage.StaticFilesStorage",
+    },
+}
+# La carte lit un DOSSIER statique (données de d3-celestial) : il n'a pas d'empreinte,
+# il est servi sous son nom normal.
+WHITENOISE_MANIFEST_STRICT = False
+
+# --- Partie 14 : sécurité ----------------------------------------------------------------
+# Corps de requête limité (le plus gros envoi, une visite de 20 étapes, fait 2 Ko).
+DATA_UPLOAD_MAX_MEMORY_SIZE = 256 * 1024
+X_FRAME_OPTIONS = "DENY"  # la page ne peut pas être affichée dans le cadre d'un autre site
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_HTTPONLY = False  # le JavaScript de la carte lit le cookie csrftoken (en-tête X-CSRFToken)
+# HTTPS (cookies « Secure », redirection, HSTS) : Partie 14.2, selon l'endroit où tourne le serveur.
+
+# --- Partie 14.2 : HTTPS par Caddy (Raspberry Pi), clé « https » de config_locale.json ---------
+# Caddy chiffre la connexion et transmet la requête à Waitress en HTTP, avec l'en-tête
+# X-Forwarded-Proto. Sans ces deux réglages, Django refuse les envois (CSRF) venant de la page
+# en https (constaté le 4 décembre 2026 : « Position refusée par le serveur »).
+# Pas de cookies « Secure » : l'ESP32 et le PC continuent d'utiliser http://...:8000.
+HTTPS_PAR_PROXY = bool(CONFIG_LOCALE.get("https")) and not EN_TEST
+if HTTPS_PAR_PROXY:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    CSRF_TRUSTED_ORIGINS = origines_https(CONFIG_LOCALE)
+
+# --- Mise à l'heure du Pi par le téléphone, clé « regler_horloge » de config_locale.json -------
+# Le Pi n'a pas d'horloge qui tient quand il est éteint ; hors ligne, le téléphone donne l'heure.
+REGLER_HORLOGE = bool(CONFIG_LOCALE.get("regler_horloge")) and not EN_TEST
+SCRIPT_HEURE = "/usr/local/sbin/index-stellaire-heure"  # installé par deploiement/installer_heure.sh
+
+# --- Partie 14 : journal des erreurs -------------------------------------------------------
+# En production, les avertissements et les erreurs vont dans logs/index_stellaire.log
+# (5 fichiers de 1 Mo au plus, les plus anciens sont effacés).
+DOSSIER_LOGS = BASE_DIR / "logs"
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"simple": {"format": "{asctime} {levelname} {name} : {message}", "style": "{"}},
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "simple"},
+        "rien": {"class": "logging.NullHandler"},
+    },
+    "root": {"handlers": ["rien"] if EN_TEST else ["console"], "level": "WARNING"},  # tests : pas de bruit
+}
+if PRODUCTION:
+    DOSSIER_LOGS.mkdir(exist_ok=True)
+    LOGGING["handlers"]["fichier"] = {
+        "class": "logging.handlers.RotatingFileHandler",
+        "filename": str(DOSSIER_LOGS / "index_stellaire.log"),
+        "maxBytes": 1_000_000,
+        "backupCount": 5,
+        "encoding": "utf-8",
+        "formatter": "simple",
+    }
+    LOGGING["root"]["handlers"].append("fichier")
+
+# --- Partie 14 : sauvegardes de la base (journal d'observation, commandes) -------------------
+DOSSIER_SAUVEGARDES = BASE_DIR / "sauvegardes"
+
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
@@ -127,3 +211,24 @@ MAILERS = {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
 }
+
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
+# Lieu d'observation par défaut. Sera remplacé par la position réelle
+# (téléphone ou GNSS de l'appareil) quand on connectera le matériel.
+LIEU_PAR_DEFAUT = {
+    "latitude": 48.8566,
+    "longitude": 2.3522,
+    "altitude_m": 35,
+}
+
+# Partie 5 : code de pilotage du bras. Jamais dans le code source : variable d'environnement
+# INDEX_STELLAIRE_CODE, sinon fichier code_pilotage.txt à la racine du projet (ignoré par Git).
+# Sans code configuré, le pilotage est refusé.
+import os  # noqa: E402
+
+_FICHIER_CODE = BASE_DIR / "code_pilotage.txt"
+CODE_PILOTAGE = os.environ.get("INDEX_STELLAIRE_CODE") or (
+    _FICHIER_CODE.read_text(encoding="utf-8").strip() if _FICHIER_CODE.is_file() else ""
+)
