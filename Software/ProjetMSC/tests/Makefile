@@ -16,12 +16,15 @@ MOTION_SRCS := test_motion.c \
 CLI_SRCS    := test_cli.c \
                ../App/cli/cli_line_editor.c
 
-.PHONY: test clean
+.PHONY: test check clean
 
 test: test_drivers test_motion test_cli
 	./test_drivers
 	./test_motion
 	./test_cli
+
+check:
+	bash ../scripts/check_firmware.sh
 
 test_drivers: $(DRIVER_SRCS)
 	$(CC) $(CFLAGS) -o $@ $(DRIVER_SRCS) $(LDFLAGS)

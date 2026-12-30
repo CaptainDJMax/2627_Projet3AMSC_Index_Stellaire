@@ -1,0 +1,19 @@
+name: Firmware CI
+
+on:
+  push:
+    paths:
+      - "Software/ProjetMSC/**"
+      - ".github/workflows/firmware-ci.yml"
+  pull_request:
+    paths:
+      - "Software/ProjetMSC/**"
+      - ".github/workflows/firmware-ci.yml"
+
+jobs:
+  host-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run host unit tests and static firmware checks
+        run: bash Software/ProjetMSC/scripts/check_firmware.sh

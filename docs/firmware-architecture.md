@@ -246,6 +246,10 @@ export PATH="/opt/st/stm32cubeclt_1.23.0/GNU-tools-for-STM32/bin:/opt/st/stm32cu
 cd Software/ProjetMSC
 cmake --preset Debug
 cmake --build --preset Debug
+# Vérification complète (tests hôte + garde-fous statiques) :
+make -C tests check
+# Capture rapide de l'état banc via UART9 :
+bash scripts/bench_snapshot.sh /dev/ttyUSB0 115200
 # Flash via ST-Link :
 STM32_Programmer_CLI -c port=SWD -w build/Debug/ProjetMSC.elf -v -rst
 ```
